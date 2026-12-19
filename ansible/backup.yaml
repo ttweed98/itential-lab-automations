@@ -6,8 +6,8 @@
   tasks:
   - name: Pull the running config
     arista.eos.eos_config:
-    commands:
-      - show running-config
+      commands:
+        - show running-config
     register: result
 
   - name: Show the config
