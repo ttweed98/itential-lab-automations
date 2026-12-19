@@ -1,6 +1,6 @@
 ---
 - name: Back up running config from Arista cEOS
-  host: "{{ target | default('arista') }}"
+  hosts: "{{ target | default('arista') }}"
   gather_facts: false
 
   tasks:
