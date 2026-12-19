@@ -12,4 +12,4 @@
 
   - name: Show the config
     ansible.builtin.debug:
-    msg: "{{ result.stdout_lines[0] }}"
+      msg: "{{ result.stdout_lines[0] }}"
