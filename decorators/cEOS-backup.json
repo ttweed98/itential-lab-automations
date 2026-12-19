@@ -1,0 +1,19 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "cEOS-backup inputs",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["ansible_password"],
+    "properties": {
+        "ansible_password": {
+            "type": "string",
+            "minLength": 1,
+            "description": "SSH login password for the switches"
+        },
+        "target": {
+            "type": "string",
+            "enum": ["arista", "ceos1", "ceos2"],
+            "description": "Which devices to backup; defaults to all (arista)"
+        }
+    }
+}
