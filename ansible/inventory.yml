@@ -1,0 +1,14 @@
+all:
+  children:
+    arista:
+      hosts:
+        ceos1:
+          ansible_host: 172.30.30.11
+        ceos2:
+          ansible_host: 172.30.30.12
+      vars:
+        ansible_connection: ansible.netcommon.network_cli
+        ansible_network_os: arista.eos.eos
+        ansible_user: admin
+        ansible_become: true
+        ansible_become_method: enable

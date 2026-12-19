@@ -1,0 +1,15 @@
+---
+- name: Back up running config from Arista cEOS
+  host: "{{ target | default('arista') }}"
+  gather_facts: false
+
+  tasks:
+  - name: Pull the running config
+    arista.eos.eos_config:
+    commands:
+      - show running-config
+    register: result
+
+  - name: Show the config
+    ansible.builtin.debug:
+    msg: "{{ result.stdout_lines[0] }}"
