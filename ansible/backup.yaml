@@ -20,7 +20,7 @@
       msg: "{{ clean_config.splitlines() | select('search', 'secret') | list }}"
 
   - name: Make sure the backup folder exists
-    ansible-builtin.file:
+    ansible.builtin.file:
       path: /home/admin/data/backups
       state: directory
       mode: "0700"
