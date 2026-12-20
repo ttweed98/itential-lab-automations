@@ -10,6 +10,11 @@
         - show running-config
     register: result
 
-  - name: Show the config
+  - name: Redact secrets
+    ansible.builtin.set_fact:
+      clean_config: >-
+        {{ result.stdout[0] | regex_replace('(secret \\S+) \\S+', '\\1 <removed>') }}
+
+  - name: Prove the redaction (secret lines only)
     ansible.builtin.debug:
-      msg: "{{ result.stdout_lines[0] }}"
+      msg: "{{ clean_config.splitlines() | select('search', 'secret') | list }}"
