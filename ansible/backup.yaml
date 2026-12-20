@@ -18,3 +18,13 @@
   - name: Prove the redaction (secret lines only)
     ansible.builtin.debug:
       msg: "{{ clean_config.splitlines() | select('search', 'secret') | list }}"
+
+  - name: Probe the regex (temporary)
+    ansible.builtin.debug:
+      msg:
+        - >-
+          {{ '(secret \\S+) \\S+' | length }}
+        - >-
+          {{ 'secret sha512 ABC' | regex_replace('(secret \\S+) \\S+', '\\1 <removed>') }}
+        - >-
+          {{ 'secret sha512 ABC' | regex_replace('(secret [^ ]+) [^ ]+', '\\1 <removed>') }}
