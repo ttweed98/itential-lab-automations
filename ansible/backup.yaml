@@ -18,3 +18,23 @@
   - name: Prove the redaction (secret lines only)
     ansible.builtin.debug:
       msg: "{{ clean_config.splitlines() | select('search', 'secret') | list }}"
+
+  - name: Make sure the backup folder exists
+    ansible-builtin.file:
+      path: /home/admin/data/backups
+      state: directory
+      mode: "0700"
+    delegate_to: localhost
+    run_once: true
+
+  - name: Save the redacted config
+    ansible.builtin.copy:
+      content: "{{ clean_config }}\n"
+      dest: "/home/admin/data/backups/{{ inventory_hostname }}_{{ now(utc=True, fmt='%Y%m%dT%H%M%SZ') }}.cfg"
+      mode: "0600"
+    delegate_to: localhost
+    register: saved
+
+  - name: Report where it went
+    ansible.builtin.debug:
+      msg: "backup_file={{ saved.dest }}"
