@@ -6,7 +6,7 @@
     "additionalProperties": false,
     "required": ["ansible_password", "target", "desc"],
     "properties": {
-        "ansbile_password": {
+        "ansible_password": {
             "type": "string",
             "minLength": 1,
             "description": "SSH login password for the switch"
