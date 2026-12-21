@@ -1,0 +1,31 @@
+{
+    "$id": "root",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "description-preview inputs",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["ansible_password", "target", "desc"],
+    "properties": {
+        "ansbile_password": {
+            "type": "string",
+            "minLength": 1,
+            "description": "SSH login password for the switch"
+        },
+        "target": {
+            "type": "string",
+            "enum": ["ceos1", "ceos2"],
+            "description": "One switch per run"
+        },
+        "intf": {
+            "type": "string",
+            "enum": ["Ethernet1"],
+            "description": "Interface to change; defaults to Ethernet1"
+        },
+        "desc": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9._:-]+( [A-Za-z0-9._:-]+)*$",
+            "description": "New description: words of letters, digits and ._:- separated by single spaces"
+        }
+    }
+}

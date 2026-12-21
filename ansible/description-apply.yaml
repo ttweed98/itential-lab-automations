@@ -1,0 +1,123 @@
+---
+- name: "description-apply: apply the approved change (timer, verify, confirm, save)"
+  hosts: "{{ target }}"
+  gather_facts: false
+  vars:
+    intf: Ethernet1
+    approved_sha256: ""
+    commit_timer: "00:03:00"
+  tasks:
+    # ---------- Gates before anything is touched ----------
+    - name: Refuse to run without an approved hash
+      ansible.builtin.assert:
+        that:
+          - approved_sha256 | length == 64
+        fail_msg: "No approved_sha256. Run the dry run, approve its diff, then pass -e approved_sha256=<hash>."
+
+    - name: Pick a unique session name for this run
+      ansible.builtin.set_fact:
+        session: "lab3b-{{ now(utc=true).strftime('%Y%m%dT%H%M%S') }}"
+
+    - name: "Pre-check: read the session table as JSON"
+      arista.eos.eos_command:
+        commands:
+          - command: show configuration sessions
+            output: json
+      register: session_table
+
+    - name: "Pre-check: no pending sessions, autosave off"
+      ansible.builtin.assert:
+        that:
+          - pending | length == 0
+          - not session_table.stdout[0].saveToStartupConfigOnCommit
+        fail_msg: "Refusing to stage. Pending sessions: {{ pending }}. Autosave on commit: {{ session_table.stdout[0].saveToStartupConfigOnCommit }}"
+      vars:
+        pending: "{{ session_table.stdout[0].sessions | dict2items | selectattr('value.state', 'equalto', 'pending') | map(attribute='key') | list }}"
+
+    # ---------- The change: anything failing in here rolls back ----------
+    - name: Apply on probation, verify, confirm
+      block:
+        - name: Stage the change and read the diff (session stays open)
+          arista.eos.eos_command:
+            commands:
+              - "configure session {{ session }}"
+              - "interface {{ intf }}"
+              - "description {{ desc }}"
+              - show session-config diffs
+              - end                                  # ← leaves the session PENDING (not committed, not aborted)
+          register: staged
+
+        - name: Keep only the change lines
+          ansible.builtin.set_fact:
+            diff_lines: "{{ staged.stdout[3].splitlines() | reject('match', '^(---|[+]{3}) ') | list }}"
+
+        - name: Hash the change
+          ansible.builtin.set_fact:
+            diff_sha256: "{{ diff_lines | to_json | hash('sha256') }}"
+
+        - name: "Gate: this must be exactly the approved change"
+          ansible.builtin.assert:
+            that:
+              - diff_sha256 == approved_sha256
+            fail_msg: "Diff hash {{ diff_sha256 }} != approved {{ approved_sha256 }}. Nothing applied. Diff now: {{ diff_lines }}"
+
+        - name: Commit on probation                  # ← LIVE ON PROBATION
+          arista.eos.eos_command:
+            commands:
+              - "configure session {{ session }}"
+              - "commit timer {{ commit_timer }}"
+
+        - name: Read back the interface
+          arista.eos.eos_command:
+            commands:
+              - "show running-config interfaces {{ intf }}"
+          register: readback
+
+        - name: "Verify: the approved description is live"
+          ansible.builtin.assert:
+            that:
+              - ("description " ~ (verify_desc | default(desc))) in (readback.stdout_lines[0] | map('trim') | list)
+            fail_msg: "Verify failed: 'description {{ verify_desc | default(desc) }}' not found on {{ intf }}. Read back: {{ readback.stdout_lines[0] }}"
+
+        - name: Confirm                              # ← CONFIRM (only reached if verify passed)
+          arista.eos.eos_command:
+            commands:
+              - "configure session {{ session }} commit"
+          changed_when: true
+
+      rescue:
+        - name: Roll back now                        # ← ABORT (works before or during the timer)
+          arista.eos.eos_command:
+            commands:
+              - "configure session {{ session }} abort"
+
+        - name: Fail loudly
+          ansible.builtin.fail:
+            msg: "Apply failed and was rolled back: {{ ansible_failed_result.msg | default('unknown error') }}"
+
+    # ---------- Save: only reached after a confirmed change ----------
+    - name: Save the verified config                 # ← SAVE
+      arista.eos.eos_command:
+        commands:
+          - write memory
+
+    - name: Read running and startup
+      arista.eos.eos_command:
+        commands:
+          - show running-config
+          - show startup-config
+      register: configs
+
+    - name: "Check: startup matches running"
+      ansible.builtin.assert:
+        that:
+          - (configs.stdout_lines[0] | reject('match', '^!') | list) == (configs.stdout_lines[1] | reject('match', '^!') | list)
+        fail_msg: "Saved config differs from running. The change is live and confirmed but may not survive a reboot."
+
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          result: "applied, verified, confirmed, saved"
+          session: "{{ session }}"
+          diff: "{{ diff_lines }}"
+          diff_sha256: "{{ diff_sha256 }}"

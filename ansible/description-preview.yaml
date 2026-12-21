@@ -1,0 +1,65 @@
+---
+- name: "description-preview: dry run (stage, diff, abort)"
+  hosts: "{{ target }}"
+  gather_facts: false
+  vars:
+    intf: Ethernet1
+  tasks:
+    - name: Pick a unique session name for this run           # 4 spaces: a play task
+      ansible.builtin.set_fact:
+        session: "lab3b-{{ now(utc=true).strftime('%Y%m%dT%H%M%S') }}"
+
+    - name: "Pre-check: read the session table as JSON"       # 4 spaces: BEFORE the block
+      arista.eos.eos_command:
+        commands:
+          - command: show configuration sessions
+            output: json
+      register: session_table
+
+    - name: "Pre-check: no pending sessions, autosave off"    # 4 spaces: BEFORE the block
+      ansible.builtin.assert:
+        that:
+          - pending | length == 0
+          - not session_table.stdout[0].saveToStartupConfigOnCommit
+        fail_msg: "Refusing to stage. Pending sessions: {{ pending }}. Autosave on commit: {{ session_table.stdout[0].saveToStartupConfigOnCommit }}"
+      vars:
+        pending: "{{ session_table.stdout[0].sessions | dict2items | selectattr('value.state', 'equalto', 'pending') | map(attribute='key') | list }}"
+
+    - name: Dry run                                           # 4 spaces: the block
+      block:                                                  # 6 spaces
+        - name: Stage the change and read the switch's diff   # 8 spaces: inside the block
+          arista.eos.eos_command:
+            commands:
+              - "configure session {{ session }}"   # ← open this run's session copy
+              - "interface {{ intf }}"
+              - "description {{ desc }}"
+              - show session-config diffs           # ← the switch's own diff
+              - abort                               # ← ABORT: nothing ever goes live
+          register: staged
+
+        - name: Keep only the change lines (drop the --- / +++ header)   # 8 spaces
+          ansible.builtin.set_fact:
+            diff_lines: "{{ staged.stdout[3].splitlines() | reject('match', '^(---|[+]{3}) ') | list }}"
+
+        - name: Hash the change and decide whether anything would change # 8 spaces
+          ansible.builtin.set_fact:
+            diff_sha256: "{{ diff_lines | to_json | hash('sha256') }}"
+            would_change: "{{ diff_lines | length > 0 }}"
+
+        - name: Report the dry run                                       # 8 spaces
+          ansible.builtin.debug:
+            msg:
+              session: "{{ session }}"
+              would_change: "{{ would_change }}"
+              diff: "{{ diff_lines }}"
+              diff_sha256: "{{ diff_sha256 }}"
+
+      rescue:                                                 # 6 spaces: lines up with block:
+        - name: Abort this run's session    # ← ABORT (clean-up after a failure)
+          arista.eos.eos_command:
+            commands:
+              - "configure session {{ session }} abort"
+
+        - name: Fail loudly
+          ansible.builtin.fail:
+            msg: "Dry run failed: {{ ansible_failed_result.msg | default('unknown error') }}"
